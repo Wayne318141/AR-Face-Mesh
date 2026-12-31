@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#10131b">
+  <title>AR Face Mesh 面具</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="shell">
+    <header><span class="eyebrow">WEB AR · FACE LANDMARKS</span><h1>AR Face Mesh</h1><p>讓面具貼合臉部，跟著表情與轉頭移動。</p></header>
+    <section class="viewer" aria-label="相機預覽">
+      <video id="camera" playsinline muted></video>
+      <canvas id="overlay"></canvas>
+      <div id="placeholder" class="placeholder"><span class="face-icon">◉</span><b>準備好後啟動相機</b><small>相機影像只在此裝置即時處理</small></div>
+      <div id="status" class="status">尚未啟動</div>
+    </section>
+    <section class="controls">
+      <button id="start" class="primary">啟動攝影機</button>
+      <label class="select-label" for="look">面具樣式</label>
+      <select id="look"><option value="photo">提供的臉部照片</option><option value="flag">法國三色面具</option></select>
+      <button id="stop" class="secondary" disabled>停止</button>
+    </section>
+    <p class="tip">請在 HTTPS 網站開啟，並允許 Safari 使用相機。首次載入需要網路下載臉部追蹤模型。</p>
+    <footer>Face Landmarker · 即時臉部網格追蹤</footer>
+  </main>
+  <script type="module" src="app.mjs"></script>
+</body>
+</html>
