@@ -15,7 +15,14 @@ async function loadModel(){
   await texture.decode();
   const vision=await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/wasm');
     landmarker=await FaceLandmarker.createFromOptions(vision,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',delegate:'GPU'},runningMode:'VIDEO',numFaces:1,outputFaceBlendshapes:false});
-  if(texture.complete&&texture.naturalWidth){const detected=landmarker.detect(texture);sourceLandmarks=detected.faceLandmarks?.[0]||null}
+  if(texture.complete&&texture.naturalWidth){
+    // A FaceLandmarker can only use detect() in IMAGE mode. Temporarily switch
+    // for the supplied still texture, then restore VIDEO mode for the camera.
+    await landmarker.setOptions({runningMode:'IMAGE'});
+    const detected=landmarker.detect(texture);
+    sourceLandmarks=detected.faceLandmarks?.[0]||null;
+    await landmarker.setOptions({runningMode:'VIDEO'});
+  }
 }
 async function begin(){
   startButton.disabled=true;
