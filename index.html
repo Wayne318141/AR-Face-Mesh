@@ -11,7 +11,7 @@
   <main class="shell">
     <header><span class="eyebrow">WEB AR · FACE LANDMARKS</span><h1>AR Face Mesh</h1><p>讓面具貼合臉部，跟著表情與轉頭移動。</p></header>
     <section class="viewer" aria-label="相機預覽">
-      <video id="camera" playsinline muted></video>
+      <video id="camera" autoplay muted playsinline webkit-playsinline></video>
       <canvas id="overlay"></canvas>
       <div id="placeholder" class="placeholder"><span class="face-icon">◉</span><b>準備好後啟動相機</b><small>相機影像只在此裝置即時處理</small></div>
       <div id="status" class="status">尚未啟動</div>
@@ -25,6 +25,13 @@
     <p class="tip">請在 HTTPS 網站開啟，並允許 Safari 使用相機。首次載入需要網路下載臉部追蹤模型。</p>
     <footer>Face Landmarker · 即時臉部網格追蹤</footer>
   </main>
-  <script type="module" src="app.mjs"></script>
+  <script type="module">
+    import('./app.mjs').catch((error) => {
+      const status = document.querySelector('#status');
+      const start = document.querySelector('#start');
+      status.textContent = `AR 程式載入失敗：${error?.message || error}`;
+      start.disabled = false;
+    });
+  </script>
 </body>
 </html>

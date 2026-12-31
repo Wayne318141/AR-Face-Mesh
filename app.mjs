@@ -1,5 +1,3 @@
-import { FaceLandmarker, FilesetResolver } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/+esm';
-
 const video=document.querySelector('#camera'), canvas=document.querySelector('#overlay'), ctx=canvas.getContext('2d');
 const startButton=document.querySelector('#start'), stopButton=document.querySelector('#stop'), look=document.querySelector('#look');
 const statusEl=document.querySelector('#status'), placeholder=document.querySelector('#placeholder');
@@ -8,31 +6,65 @@ let landmarker, sourceLandmarks, stream, raf=0, busy=false, previousTime=-1;
 
 function status(text){statusEl.textContent=text}
 function resize(){const r=video.getBoundingClientRect();const d=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(r.width*d);canvas.height=Math.round(r.height*d)}
-new ResizeObserver(resize).observe(video);
+if('ResizeObserver' in window)new ResizeObserver(resize).observe(video);else window.addEventListener('resize',resize);
+resize();
 
 async function loadModel(){
   status('載入臉部追蹤模型…');
-  await texture.decode();
+  const { FaceLandmarker, FilesetResolver } = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/+esm');
   const vision=await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/wasm');
-    landmarker=await FaceLandmarker.createFromOptions(vision,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',delegate:'GPU'},runningMode:'VIDEO',numFaces:1,outputFaceBlendshapes:false});
-  if(texture.complete&&texture.naturalWidth){
-    // A FaceLandmarker can only use detect() in IMAGE mode. Temporarily switch
-    // for the supplied still texture, then restore VIDEO mode for the camera.
+  const options={runningMode:'VIDEO',numFaces:1,outputFaceBlendshapes:false};
+  try{
+    landmarker=await FaceLandmarker.createFromOptions(vision,{...options,baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',delegate:'GPU'}});
+  }catch(gpuError){
+    landmarker=await FaceLandmarker.createFromOptions(vision,{...options,baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',delegate:'CPU'}});
+  }
+  try{
+    await texture.decode();
     await landmarker.setOptions({runningMode:'IMAGE'});
     const detected=landmarker.detect(texture);
     sourceLandmarks=detected.faceLandmarks?.[0]||null;
+  }catch(textureError){
+    sourceLandmarks=null;
+    console.warn('無法分析提供的臉部貼圖，法國三色面具仍可使用。',textureError);
+  }finally{
     await landmarker.setOptions({runningMode:'VIDEO'});
   }
 }
+function describeError(error){
+  const name=error?.name||'';
+  if(name==='NotAllowedError'||name==='PermissionDeniedError')return 'Safari 未授權相機。請在此網站設定中允許相機後重新整理。';
+  if(name==='NotFoundError'||name==='DevicesNotFoundError')return '找不到可用的相機。';
+  if(name==='NotReadableError'||name==='TrackStartError')return '相機目前無法讀取，可能正被其他 App 使用；請關閉其他相機 App 後再試。';
+  if(name==='OverconstrainedError')return '前鏡頭不支援要求的影像設定，請重新載入頁面再試。';
+  if(name==='SecurityError')return '瀏覽器因安全設定阻擋相機。請在 Safari 的 HTTPS 網頁開啟並允許相機。';
+  if(name==='AbortError')return '相機啟動被中斷，請再試一次。';
+  return error?.message||String(error)||'未知錯誤';
+}
 async function begin(){
   startButton.disabled=true;
+  status('正在請求相機權限…');
   try{
+    if(!window.isSecureContext)throw new Error('目前不是安全的 HTTPS 網頁，請使用 GitHub Pages 的 https:// 網址。');
     if(!navigator.mediaDevices?.getUserMedia)throw new Error('請使用 HTTPS 網址，並確認瀏覽器支援相機。');
     stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'user',width:{ideal:1280},height:{ideal:960}}});
-    video.srcObject=stream;await video.play();resize();placeholder.hidden=true;
-    if(!landmarker)await loadModel();
-    status('正在尋找臉部…');stopButton.disabled=false; loop();
-  }catch(e){status(e.message||'啟動失敗');stopStream();startButton.disabled=false}
+    video.muted=true;video.playsInline=true;video.autoplay=true;
+    video.setAttribute('playsinline','');video.setAttribute('webkit-playsinline','');
+    video.srcObject=stream;
+    try{await video.play()}catch(playError){throw new Error(`相機已授權，但 Safari 無法播放即時影像：${describeError(playError)}`)}
+    resize();placeholder.hidden=true;stopButton.disabled=false;
+    status('攝影機已啟動，正在載入 Face Mesh…');
+    try{
+      if(!landmarker)await loadModel();
+      status('攝影機已啟動，正在尋找臉部…');loop();
+    }catch(modelError){
+      status(`攝影機已啟動，但 Face Mesh 載入失敗：${describeError(modelError)}`);
+    }
+  }catch(e){
+    stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;
+    placeholder.hidden=false;stopButton.disabled=true;startButton.disabled=false;
+    status(`相機啟動失敗：${describeError(e)}`);
+  }
 }
 function stopStream(){cancelAnimationFrame(raf);stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;ctx.clearRect(0,0,canvas.width,canvas.height);placeholder.hidden=false;stopButton.disabled=true;startButton.disabled=false;status('尚未啟動')}
 function loop(){raf=requestAnimationFrame(loop);if(!landmarker||video.readyState<2||busy||video.currentTime===previousTime)return;previousTime=video.currentTime;busy=true;try{const result=landmarker.detectForVideo(video,performance.now());draw(result.faceLandmarks?.[0])}catch(e){status('臉部追蹤中斷')}finally{busy=false}}
