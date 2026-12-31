@@ -11,8 +11,23 @@ resize();
 
 async function loadModel(){
   status('載入臉部追蹤模型…');
-  const { FaceLandmarker, FilesetResolver } = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/+esm');
-  const vision=await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/wasm');
+  const sources=[
+    {module:'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/vision_bundle.mjs',wasm:'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/wasm'},
+    {module:'https://unpkg.com/@mediapipe/tasks-vision@0.10.22/vision_bundle.mjs',wasm:'https://unpkg.com/@mediapipe/tasks-vision@0.10.22/wasm'}
+  ];
+  let FaceLandmarker, vision, lastLoadError;
+  for(const source of sources){
+    try{
+      const api=await import(source.module);
+      vision=await api.FilesetResolver.forVisionTasks(source.wasm);
+      FaceLandmarker=api.FaceLandmarker;
+      break;
+    }catch(error){
+      lastLoadError=error;
+      console.warn(`Face Mesh CDN 載入失敗：${source.module}`,error);
+    }
+  }
+  if(!FaceLandmarker||!vision)throw new Error(`Face Mesh 程式庫無法從 jsDelivr 或 unpkg 載入：${lastLoadError?.message||lastLoadError||'未知錯誤'}`);
   const options={runningMode:'VIDEO',numFaces:1,outputFaceBlendshapes:false};
   try{
     landmarker=await FaceLandmarker.createFromOptions(vision,{...options,baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',delegate:'GPU'}});
